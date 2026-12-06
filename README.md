@@ -10,6 +10,7 @@ Konya Teknik Üniversitesi Bilgisayar Mühendisliği Bölümü Bitirme Projesi.
 | :--- | :--- | :--- | :--- |
 | **API Gateway** | ASP.NET Core & YARP | `5000` | Tüm dış isteklerin karşılandığı ters proxy (Reverse Proxy) |
 | **Auth Service** | ASP.NET Core Web API (JWT) | `5001` | Kullanıcı kaydı, girişi ve JWT token yönetimi |
+| **Catalog Service** | ASP.NET Core Web API (MongoDB) | `5002` | Ürün listeleme, arama, filtreleme ve ürün detayı |
 | **PostgreSQL** | Docker (postgres:16) | `5432` | İlişkisel veriler (Kullanıcılar, Siparişler) |
 | **MongoDB** | Docker (mongo:7) | `27017` | Esnek ürün kataloğu (Scraper ile çekilen ürünler) |
 | **Redis** | Docker (redis:7) | `6379` | Sepet yönetimi ve önbellekleme |
@@ -34,7 +35,16 @@ dotnet run
 ```
 * Tarayıcıdan test arayüzü: [http://localhost:5001/scalar/v1](http://localhost:5001/scalar/v1)
 
-### 3. API Gateway'i Çalıştırma
+### 3. CatalogService Gizli Ayarlarını Yapılandırma (`dotnet user-secrets`) ve Çalıştırma
+`CatalogService`, MongoDB (`infra/.env.example` içindeki `MONGO_USER=ecom` ve `MONGO_PASSWORD=change_me` değerleriyle uyumlu) bağlantı dizesini `dotnet user-secrets` üzerinden okur. Yeni bir terminalde:
+```bash
+cd src/Services/CatalogService
+dotnet user-secrets set "ConnectionStrings:MongoDB" "mongodb://ecom:change_me@localhost:27017/?authSource=admin"
+dotnet run
+```
+* Tarayıcıdan test arayüzü: [http://localhost:5002/scalar/v1](http://localhost:5002/scalar/v1)
+
+### 4. API Gateway'i Çalıştırma
 Yeni bir terminalde:
 ```bash
 cd src/Gateways/ApiGateway
@@ -46,7 +56,7 @@ dotnet run
 
 ## API Testleri (Gateway Üzerinden)
 
-API Gateway (`http://localhost:5000`), gelen `/api/auth/*` isteklerini otomatik olarak arka plandaki `AuthService`'e (`http://localhost:5001`) yönlendirir.
+API Gateway (`http://localhost:5000`), gelen `/api/auth/*` isteklerini `AuthService`'e (`http://localhost:5001`), `/api/products/*` isteklerini ise `CatalogService`'e (`http://localhost:5002`) yönlendirir.
 
 ### 1. Kayıt Olma (Register)
 ```bash
@@ -74,4 +84,19 @@ curl -X POST http://localhost:5000/api/auth/login \
 ```bash
 curl -X GET http://localhost:5000/api/auth/me \
   -H "Authorization: Bearer <BURAYA_JWT_TOKEN_GELECEK>"
+```
+
+### 4. Ürün Kataloğu Sorguları (CatalogService)
+```bash
+# Ürünleri sayfalı listeleme, arama, filtreleme ve sıralama
+curl "http://localhost:5000/api/products?search=samsung&minPrice=10000&sort=price_asc&page=1&pageSize=20"
+
+# Kategorileri ve ürün sayılarını listeleme
+curl "http://localhost:5000/api/products/categories"
+
+# Markaları listeleme (isteğe bağlı kategori filtresi ile)
+curl "http://localhost:5000/api/products/brands?category=akilli-telefonlar"
+
+# Tek ürün detayı (specs dahil)
+curl "http://localhost:5000/api/products/epey:akilli-telefonlar/samsung-galaxy-s24"
 ```
