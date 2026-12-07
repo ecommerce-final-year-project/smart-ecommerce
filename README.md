@@ -20,10 +20,24 @@ Konya Teknik Üniversitesi Bilgisayar Mühendisliği Bölümü Bitirme Projesi.
 
 ## Hızlı Başlangıç
 
+### Tek Komutla Tüm Sistemi Çalıştırma (Docker Compose)
+Tüm veritabanları, backend mikroservisleri (`AuthService`, `CatalogService`, `ApiGateway`) ve `Frontend` arayüzünü tek seferde derleyip başlatmak için (`infra/.env` dosyanızın hazır olduğundan emin olun):
+```bash
+cd infra
+docker compose up -d --build
+```
+* Arayüz: [http://localhost:5173/](http://localhost:5173/)
+* Durdurmak için: `docker compose down`
+* Yalnızca veritabanlarını başlatıp servisleri lokalde manuel çalıştırmak için: `docker compose up -d postgres mongo redis`
+
+---
+
+## Manuel Geliştirme Kurulumu
+
 ### 1. Veritabanı ve Altyapıyı Başlatma (Docker)
 ```bash
 cd infra
-docker compose up -d
+docker compose up -d postgres mongo redis
 ```
 
 ### 2. AuthService Gizli Ayarlarını Yapılandırma (`dotnet user-secrets`) ve Çalıştırma
