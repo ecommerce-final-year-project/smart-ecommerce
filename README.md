@@ -8,6 +8,7 @@ Konya Teknik Üniversitesi Bilgisayar Mühendisliği Bölümü Bitirme Projesi.
 
 | Servis | Teknoloji | Port | Açıklama |
 | :--- | :--- | :--- | :--- |
+| **Frontend** | React + TypeScript + Vite | `5173` | Kullanıcı arayüzü (Vitrin, Katalog, Ürün Detay ve Kimlik Doğrulama) |
 | **API Gateway** | ASP.NET Core & YARP | `5000` | Tüm dış isteklerin karşılandığı ters proxy (Reverse Proxy) |
 | **Auth Service** | ASP.NET Core Web API (JWT) | `5001` | Kullanıcı kaydı, girişi ve JWT token yönetimi |
 | **Catalog Service** | ASP.NET Core Web API (MongoDB) | `5002` | Ürün listeleme, arama, filtreleme ve ürün detayı |
@@ -51,6 +52,15 @@ cd src/Gateways/ApiGateway
 dotnet run
 ```
 * Gateway Sağlık Kontrolü: [http://localhost:5000/](http://localhost:5000/)
+
+### 5. Frontend'i Çalıştırma
+Yeni bir terminalde:
+```bash
+cd src/Frontend
+npm install
+npm run dev
+```
+* Arayüz: [http://localhost:5173/](http://localhost:5173/)
 
 ---
 
