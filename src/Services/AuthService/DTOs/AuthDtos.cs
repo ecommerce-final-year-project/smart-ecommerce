@@ -9,6 +9,7 @@ public record RegisterRequest(
 
     [Required(ErrorMessage = "E-posta alanı zorunludur.")]
     [EmailAddress(ErrorMessage = "Geçerli bir e-posta adresi giriniz.")]
+    [StringLength(150, ErrorMessage = "E-posta en fazla 150 karakter olabilir.")]
     string Email,
 
     [Required(ErrorMessage = "Şifre alanı zorunludur.")]
@@ -19,6 +20,7 @@ public record RegisterRequest(
 public record LoginRequest(
     [Required(ErrorMessage = "E-posta alanı zorunludur.")]
     [EmailAddress(ErrorMessage = "Geçerli bir e-posta adresi giriniz.")]
+    [StringLength(150, ErrorMessage = "E-posta en fazla 150 karakter olabilir.")]
     string Email,
 
     [Required(ErrorMessage = "Şifre alanı zorunludur.")]

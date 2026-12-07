@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using AuthService.Models;
 using Microsoft.IdentityModel.Tokens;
+using SharedKernel.Authentication;
 
 namespace AuthService.Services;
 
@@ -22,16 +23,9 @@ public class TokenService : ITokenService
 
     public (string Token, DateTime ExpiresAt) GenerateToken(User user)
     {
-        var secretKey = _configuration["Jwt:SecretKey"];
-        if (string.IsNullOrWhiteSpace(secretKey))
-        {
-            throw new InvalidOperationException("Jwt:SecretKey yapılandırması eksik.");
-        }
-        var issuer = _configuration["Jwt:Issuer"] ?? "SmartEcommerce";
-        var audience = _configuration["Jwt:Audience"] ?? "SmartEcommerceClients";
-        var expirationMinutes = int.TryParse(_configuration["Jwt:ExpirationMinutes"], out var exp) ? exp : 120;
+        var jwt = JwtAuthenticationExtensions.ValidateAndGetJwtSettings(_configuration);
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
@@ -43,14 +37,14 @@ public class TokenService : ITokenService
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
-        var expiresAt = DateTime.UtcNow.AddMinutes(expirationMinutes);
+        var expiresAt = DateTime.UtcNow.AddMinutes(jwt.ExpirationMinutes);
 
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Expires = expiresAt,
-            Issuer = issuer,
-            Audience = audience,
+            Issuer = jwt.Issuer,
+            Audience = jwt.Audience,
             SigningCredentials = credentials
         };
 

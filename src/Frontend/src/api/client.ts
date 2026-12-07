@@ -1,6 +1,8 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 export const TOKEN_STORAGE_KEY = "smart_ecom_token";
+export const USER_STORAGE_KEY = "smart_ecom_user";
+export const UNAUTHORIZED_EVENT = "smart-ecom:unauthorized";
 
 export class ApiError extends Error {
   status: number;
@@ -49,7 +51,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     headers.set("Content-Type", "application/json");
   }
 
-  if (token && !headers.has("Authorization")) {
+  const sentAuthToken = Boolean(token && !headers.has("Authorization"));
+  if (sentAuthToken && token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
@@ -74,6 +77,15 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const payload = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
+    const isAuthEndpoint =
+      path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register");
+
+    if (response.status === 401 && sentAuthToken && !isAuthEndpoint) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+    }
+
     throw new ApiError(response.status, extractErrorMessage(payload, response.status));
   }
 

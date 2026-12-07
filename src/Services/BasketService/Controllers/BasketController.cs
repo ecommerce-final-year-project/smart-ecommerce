@@ -1,9 +1,9 @@
-using System.Security.Claims;
 using BasketService.DTOs;
 using BasketService.Models;
 using BasketService.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharedKernel.Authentication;
 
 namespace BasketService.Controllers;
 
@@ -13,16 +13,18 @@ namespace BasketService.Controllers;
 public class BasketController : ControllerBase
 {
     private readonly IBasketService _basketService;
+    private readonly ICatalogClient _catalogClient;
 
-    public BasketController(IBasketService basketService)
+    public BasketController(IBasketService basketService, ICatalogClient catalogClient)
     {
         _basketService = basketService;
+        _catalogClient = catalogClient;
     }
 
     [HttpGet]
     public async Task<ActionResult<CustomerBasket>> GetBasket()
     {
-        var userId = GetUserId();
+        var userId = User.GetUserIdString();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -33,22 +35,48 @@ public class BasketController : ControllerBase
     }
 
     [HttpPost("items")]
-    public async Task<ActionResult<CustomerBasket>> AddItem([FromBody] AddBasketItemRequest request)
+    public async Task<ActionResult<CustomerBasket>> AddItem([FromBody] AddBasketItemRequest request, CancellationToken ct)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserIdString();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
         }
 
-        var basket = await _basketService.AddItemAsync(userId, request);
+        CatalogProductDto? product;
+        try
+        {
+            product = await _catalogClient.GetProductByIdAsync(request.ProductId.Trim(), ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                message = "Katalog servisine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin."
+            });
+        }
+
+        if (product is null)
+        {
+            return NotFound(new { message = "Ürün katalogda bulunamadı." });
+        }
+
+        if (product.LowestPrice is null or <= 0 || double.IsNaN(product.LowestPrice.Value))
+        {
+            return BadRequest(new
+            {
+                message = "Bu ürün için geçerli bir fiyat bilgisi bulunmadığından sepete eklenemez."
+            });
+        }
+
+        var basket = await _basketService.AddItemAsync(userId, product, request.Quantity);
         return Ok(basket);
     }
 
     [HttpPut("items")]
     public async Task<ActionResult<CustomerBasket>> UpdateItemQuantity([FromBody] UpdateBasketItemQuantityRequest request)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserIdString();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -62,7 +90,7 @@ public class BasketController : ControllerBase
     [HttpDelete("items")]
     public async Task<ActionResult<CustomerBasket>> RemoveItem([FromQuery] string productId)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserIdString();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -80,7 +108,7 @@ public class BasketController : ControllerBase
     [HttpDelete]
     public async Task<ActionResult<CustomerBasket>> ClearBasket()
     {
-        var userId = GetUserId();
+        var userId = User.GetUserIdString();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -88,11 +116,5 @@ public class BasketController : ControllerBase
 
         await _basketService.ClearBasketAsync(userId);
         return Ok(new CustomerBasket { UserId = userId });
-    }
-
-    private string? GetUserId()
-    {
-        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
     }
 }

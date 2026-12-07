@@ -1,11 +1,13 @@
-using System.Security.Claims;
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OrderService.Data;
 using OrderService.DTOs;
 using OrderService.Models;
 using OrderService.Services;
+using SharedKernel.Authentication;
 
 namespace OrderService.Controllers;
 
@@ -14,6 +16,8 @@ namespace OrderService.Controllers;
 [Authorize]
 public class OrdersController : ControllerBase
 {
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> UserOrderLocks = new();
+
     private readonly OrderDbContext _dbContext;
     private readonly IBasketClient _basketClient;
 
@@ -26,80 +30,137 @@ public class OrdersController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<OrderDto>> CreateOrder([FromBody] CreateOrderRequest request, CancellationToken ct)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserGuid();
         var authHeader = Request.Headers.Authorization.ToString();
         if (userId is null || string.IsNullOrWhiteSpace(authHeader))
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
         }
 
-        BasketClientResponseDto? basket;
+        var rawIdempotencyKey = Request.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
+        if (!string.IsNullOrEmpty(rawIdempotencyKey) && rawIdempotencyKey.Length > 64)
+        {
+            return BadRequest(new { message = "Idempotency-Key en fazla 64 karakter olabilir." });
+        }
+
+        var idempotencyKey = string.IsNullOrWhiteSpace(rawIdempotencyKey) ? null : rawIdempotencyKey;
+
+        var userLock = UserOrderLocks.GetOrAdd(userId.Value, _ => new SemaphoreSlim(1, 1));
+        await userLock.WaitAsync(ct);
+
         try
         {
-            basket = await _basketClient.GetBasketAsync(authHeader, ct);
-        }
-        catch (Exception)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            if (idempotencyKey is not null)
             {
-                message = "Sepet servisine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin."
-            });
+                var existingOrder = await _dbContext.Orders
+                    .AsNoTracking()
+                    .Include(o => o.Items)
+                    .FirstOrDefaultAsync(
+                        o => o.UserId == userId.Value && o.IdempotencyKey == idempotencyKey,
+                        ct);
+
+                if (existingOrder is not null)
+                {
+                    return Ok(MapToDto(existingOrder));
+                }
+            }
+
+            BasketClientResponseDto? basket;
+            try
+            {
+                basket = await _basketClient.GetBasketAsync(authHeader, ct);
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    message = "Sepet servisine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin."
+                });
+            }
+
+            if (basket is null || basket.Items.Count == 0)
+            {
+                return BadRequest(new { message = "Sepetiniz boş olduğu için sipariş oluşturulamadı." });
+            }
+
+            if (basket.Items.Any(i => i.UnitPrice <= 0 || i.Quantity <= 0))
+            {
+                return BadRequest(new
+                {
+                    message = "Sepetinizde geçersiz fiyatlı ürün bulunuyor. Lütfen sepetinizi kontrol edin."
+                });
+            }
+
+            var orderItems = basket.Items.Select(item => new OrderItem
+            {
+                ProductId = item.ProductId,
+                ProductName = item.ProductName,
+                Brand = item.Brand,
+                Category = item.Category,
+                ImageUrl = item.ImageUrl,
+                UnitPrice = item.UnitPrice,
+                Quantity = item.Quantity
+            }).ToList();
+
+            var totalAmount = orderItems.Sum(i => i.UnitPrice * i.Quantity);
+
+            var order = new Order
+            {
+                OrderNumber = $"ORD-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
+                UserId = userId.Value,
+                IdempotencyKey = idempotencyKey,
+                CustomerName = User.GetUserFullName(),
+                CustomerEmail = User.GetUserEmail(),
+                ShippingAddress = request.ShippingAddress.Trim(),
+                City = request.City.Trim(),
+                Phone = request.Phone.Trim(),
+                Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+                Status = "Confirmed",
+                TotalAmount = totalAmount,
+                CreatedAt = DateTime.UtcNow,
+                Items = orderItems
+            };
+
+            _dbContext.Orders.Add(order);
+
+            try
+            {
+                await _dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (
+                idempotencyKey is not null &&
+                ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                var existing = await _dbContext.Orders
+                    .AsNoTracking()
+                    .Include(o => o.Items)
+                    .FirstOrDefaultAsync(
+                        o => o.UserId == userId.Value && o.IdempotencyKey == idempotencyKey,
+                        ct);
+
+                if (existing is not null)
+                {
+                    return Ok(MapToDto(existing));
+                }
+
+                throw;
+            }
+
+            await _basketClient.ClearBasketAsync(authHeader, ct);
+
+            var dto = MapToDto(order);
+            return CreatedAtAction(nameof(GetOrderById), new { id = order.Id }, dto);
         }
-
-        if (basket is null || basket.Items.Count == 0)
+        finally
         {
-            return BadRequest(new { message = "Sepetiniz boş olduğu için sipariş oluşturulamadı." });
+            userLock.Release();
         }
-
-        var customerName = User.FindFirstValue("name")
-            ?? User.FindFirstValue(ClaimTypes.Name)
-            ?? string.Empty;
-        var customerEmail = User.FindFirstValue("email")
-            ?? User.FindFirstValue(ClaimTypes.Email)
-            ?? string.Empty;
-
-        var orderItems = basket.Items.Select(item => new OrderItem
-        {
-            ProductId = item.ProductId,
-            ProductName = item.ProductName,
-            Brand = item.Brand,
-            Category = item.Category,
-            ImageUrl = item.ImageUrl,
-            UnitPrice = item.UnitPrice,
-            Quantity = item.Quantity
-        }).ToList();
-
-        var totalAmount = orderItems.Sum(i => i.UnitPrice * i.Quantity);
-
-        var order = new Order
-        {
-            OrderNumber = $"ORD-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
-            UserId = userId.Value,
-            CustomerName = customerName,
-            CustomerEmail = customerEmail,
-            ShippingAddress = request.ShippingAddress.Trim(),
-            City = request.City.Trim(),
-            Phone = request.Phone.Trim(),
-            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-            Status = "Confirmed",
-            TotalAmount = totalAmount,
-            CreatedAt = DateTime.UtcNow,
-            Items = orderItems
-        };
-
-        _dbContext.Orders.Add(order);
-        await _dbContext.SaveChangesAsync(ct);
-
-        await _basketClient.ClearBasketAsync(authHeader, ct);
-
-        var dto = MapToDto(order);
-        return CreatedAtAction(nameof(GetOrderById), new { id = order.Id }, dto);
     }
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<OrderDto>>> GetMyOrders(CancellationToken ct)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserGuid();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -118,7 +179,7 @@ public class OrdersController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<OrderDto>> GetOrderById(Guid id, CancellationToken ct)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserGuid();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -140,7 +201,7 @@ public class OrdersController : ControllerBase
     [HttpPost("{id:guid}/cancel")]
     public async Task<ActionResult<OrderDto>> CancelOrder(Guid id, CancellationToken ct)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserGuid();
         if (userId is null)
         {
             return Unauthorized(new { message = "Geçersiz kimlik belirteci." });
@@ -164,12 +225,6 @@ public class OrdersController : ControllerBase
         await _dbContext.SaveChangesAsync(ct);
 
         return Ok(MapToDto(order));
-    }
-
-    private Guid? GetUserId()
-    {
-        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.TryParse(raw, out var userId) ? userId : null;
     }
 
     private static OrderDto MapToDto(Order order)

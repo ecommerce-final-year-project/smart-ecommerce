@@ -7,7 +7,9 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from || "/";
+  const routeState = location.state as { from?: string; sessionExpired?: boolean } | null;
+  const from = routeState?.from || "/";
+  const sessionExpired = Boolean(routeState?.sessionExpired);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,6 +44,12 @@ export function LoginPage() {
             SmartShop hesabınızla devam edin
           </p>
         </div>
+
+        {sessionExpired && !error && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+            Oturum süreniz sona erdi. Devam etmek için lütfen tekrar giriş yapın.
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">

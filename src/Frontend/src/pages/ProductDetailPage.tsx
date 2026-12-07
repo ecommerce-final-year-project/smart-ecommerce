@@ -96,6 +96,10 @@ export function ProductDetailPage() {
   const categoryLabel = getCategoryLabel(product.category);
   const epeyScore = formatScore(product.epeyScore);
   const userScore = formatScore(product.userScore);
+  const hasValidPrice =
+    typeof product.lowestPrice === "number" &&
+    !Number.isNaN(product.lowestPrice) &&
+    product.lowestPrice > 0;
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-6">
@@ -174,8 +178,11 @@ export function ProductDetailPage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={isMutating}
+              disabled={isMutating || !hasValidPrice}
               onClick={async () => {
+                if (!hasValidPrice) {
+                  return;
+                }
                 if (!user) {
                   navigate("/login", { state: { from: location.pathname } });
                   return;
@@ -184,11 +191,6 @@ export function ProductDetailPage() {
                 try {
                   await addItem({
                     productId: product.id,
-                    productName: title,
-                    brand: product.brand,
-                    category: product.category,
-                    imageUrl: product.imageUrl,
-                    unitPrice: product.lowestPrice ?? 0,
                     quantity: 1,
                   });
                   setAddedFeedback(true);
@@ -197,10 +199,18 @@ export function ProductDetailPage() {
                   setCartError(err instanceof Error ? err.message : "Ürün sepete eklenemedi.");
                 }
               }}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+              className={`inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                hasValidPrice
+                  ? "bg-brand text-white hover:bg-brand-hover"
+                  : "bg-gray-200 text-gray-500"
+              }`}
             >
               <ShoppingCart className="h-4 w-4" />
-              {isMutating ? "Ekleniyor..." : "Sepete Ekle"}
+              {!hasValidPrice
+                ? "Fiyat Bilgisi Yok"
+                : isMutating
+                  ? "Ekleniyor..."
+                  : "Sepete Ekle"}
             </button>
           </div>
 

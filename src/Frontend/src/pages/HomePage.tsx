@@ -4,7 +4,7 @@ import { ArrowRight, Layers, ShieldCheck, Sparkles } from "lucide-react";
 import { catalogApi } from "../api/catalogApi";
 import { CATEGORY_GROUPS } from "../data/categoryGroups";
 import { ProductCard } from "../components/ProductCard";
-import type { ProductListItem } from "../types/catalog";
+import type { CategoryCount, ProductListItem } from "../types/catalog";
 
 interface ShowcaseSectionConfig {
   title: string;
@@ -37,6 +37,7 @@ const SHOWCASE_SECTIONS: ShowcaseSectionConfig[] = [
 
 export function HomePage() {
   const [sections, setSections] = useState<Record<string, ProductListItem[]>>({});
+  const [categories, setCategories] = useState<CategoryCount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,17 +45,21 @@ export function HomePage() {
     setLoading(true);
     setError(null);
 
-    Promise.all(
-      SHOWCASE_SECTIONS.map(async (sec) => {
-        const res = await catalogApi.getProducts(
-          { category: sec.category, page: 1, pageSize: 4, sort: "score_desc" },
-          signal
-        );
-        return [sec.category, res.items] as const;
-      })
-    )
-      .then((entries) => {
+    Promise.all([
+      catalogApi.getCategories(signal),
+      Promise.all(
+        SHOWCASE_SECTIONS.map(async (sec) => {
+          const res = await catalogApi.getProducts(
+            { category: sec.category, page: 1, pageSize: 4, sort: "score_desc" },
+            signal
+          );
+          return [sec.category, res.items] as const;
+        })
+      ),
+    ])
+      .then(([cats, entries]) => {
         setError(null);
+        setCategories(cats);
         setSections(Object.fromEntries(entries));
       })
       .catch((err) => {
@@ -79,6 +84,11 @@ export function HomePage() {
     return () => controller.abort();
   }, []);
 
+  const totalProducts = categories.reduce((sum, c) => sum + c.productCount, 0);
+  const totalCategories = categories.length;
+  const formattedProductCount = totalProducts > 0 ? totalProducts.toLocaleString("tr-TR") : "—";
+  const formattedCategoryCount = totalCategories > 0 ? String(totalCategories) : "—";
+
   return (
     <div className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-6">
       {/* Subtle Restrained Welcome Strip */}
@@ -93,8 +103,15 @@ export function HomePage() {
               Teknoloji Ürünlerini Tek Çatı Altında Keşfet
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-gray-600">
-              81 farklı kategoride 29.000&apos;den fazla ürünü fiyat, puan ve detaylı teknik
-              özelliklerine göre filtreleyip karşılaştırabilirsiniz.
+              {totalProducts > 0 && totalCategories > 0 ? (
+                <>
+                  <strong>{formattedCategoryCount}</strong> farklı kategoride{" "}
+                  <strong>{formattedProductCount}</strong> ürünü fiyat, puan ve detaylı teknik
+                  özelliklerine göre filtreleyip karşılaştırabilirsiniz.
+                </>
+              ) : (
+                "Farklı kategorilerdeki teknoloji ürünlerini fiyat, puan ve detaylı teknik özelliklerine göre filtreleyip karşılaştırabilirsiniz."
+              )}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -122,11 +139,11 @@ export function HomePage() {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:w-[390px]">
             <div className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
-              <p className="text-xl font-extrabold text-brand">29.000+</p>
+              <p className="text-xl font-extrabold text-brand">{formattedProductCount}</p>
               <p className="mt-0.5 text-xs font-medium text-gray-600">Aktif Ürün</p>
             </div>
             <div className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
-              <p className="text-xl font-extrabold text-brand">81</p>
+              <p className="text-xl font-extrabold text-brand">{formattedCategoryCount}</p>
               <p className="mt-0.5 text-xs font-medium text-gray-600">Kategori</p>
             </div>
             <div className="col-span-2 rounded-xl border border-gray-100 bg-gray-50 p-3.5 sm:col-span-1">

@@ -18,11 +18,6 @@ export interface CustomerBasket {
 
 export interface AddBasketItemRequest {
   productId: string;
-  productName: string;
-  brand?: string | null;
-  category?: string | null;
-  imageUrl?: string | null;
-  unitPrice: number;
   quantity?: number;
 }
 

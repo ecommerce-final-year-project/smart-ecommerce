@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, LogIn, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { orderApi } from "../api/orderApi";
@@ -29,6 +29,16 @@ export function CartPage() {
   const [shippingAddress, setShippingAddress] = useState("");
   const [note, setNote] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const cartSignature = useMemo(
+    () => items.map((i) => `${i.productId}:${i.quantity}`).join("|"),
+    [items]
+  );
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+
+  useEffect(() => {
+    setIdempotencyKey(crypto.randomUUID());
+  }, [cartSignature]);
 
   if (authLoading || (user && isLoading && items.length === 0)) {
     return (
@@ -266,14 +276,24 @@ export function CartPage() {
             onSubmit={async (e: FormEvent) => {
               e.preventDefault();
               setError(null);
+
+              const phoneRegex = /^\+?[0-9\s\-()]{10,20}$/;
+              if (!phoneRegex.test(phone.trim())) {
+                setError("Geçerli bir telefon numarası giriniz (ör. 0555 123 45 67).");
+                return;
+              }
+
               setSubmittingOrder(true);
               try {
-                const order = await orderApi.createOrder({
-                  city,
-                  phone,
-                  shippingAddress,
-                  note: note.trim() ? note : undefined,
-                });
+                const order = await orderApi.createOrder(
+                  {
+                    city,
+                    phone,
+                    shippingAddress,
+                    note: note.trim() ? note : undefined,
+                  },
+                  idempotencyKey
+                );
                 await refreshBasket();
                 navigate("/orders", { state: { createdOrderNumber: order.orderNumber } });
               } catch (err) {
@@ -301,6 +321,8 @@ export function CartPage() {
                 type="tel"
                 required
                 maxLength={30}
+                pattern="^\+?[0-9\s\-\(\)]{10,20}$"
+                title="Geçerli bir telefon numarası giriniz (ör. 0555 123 45 67)"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Telefon (05xx...)"

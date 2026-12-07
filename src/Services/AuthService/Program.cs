@@ -1,10 +1,8 @@
-using System.Text;
 using AuthService.Data;
 using AuthService.Services;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using SharedKernel.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,58 +19,30 @@ builder.Services.AddDbContext<AuthDbContext>(options =>
 // 2. Bağımlılık Enjeksiyonu (DI)
 builder.Services.AddScoped<ITokenService, TokenService>();
 
-// 3. JWT Kimlik Doğrulama
-var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
-if (string.IsNullOrWhiteSpace(jwtSecretKey))
-{
-    throw new InvalidOperationException("Jwt:SecretKey konfigürasyonu eksik.");
-}
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "SmartEcommerce";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "SmartEcommerceClients";
+// 3. JWT Kimlik Doğrulama (SharedKernel)
+builder.Services.AddSmartEcommerceJwtAuth(builder.Configuration);
 
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-})
-.AddJwtBearer(options =>
-{
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidIssuer = jwtIssuer,
-        ValidateAudience = true,
-        ValidAudience = jwtAudience,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey)),
-        ClockSkew = TimeSpan.Zero,
-        RoleClaimType = "role",
-        NameClaimType = "name"
-    };
-});
-
-builder.Services.AddAuthorization();
-
-// 4. Controller
+// 4. Controller & OpenAPI
 builder.Services.AddControllers();
-
-// 5. OpenAPI Dokümantasyonu
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Veritabanı tablolarını otomatik oluştur (Code-First EnsureCreated/Migrate)
+// Veritabanı migration'larını uygula (eski EnsureCreated veritabanlarıyla geriye dönük uyumlu)
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
     try
     {
-        db.Database.EnsureCreated();
+        if (await db.Database.CanConnectAsync())
+        {
+            await BaselineLegacySchemaIfNeededAsync(db);
+        }
+        await db.Database.MigrateAsync();
     }
     catch (Exception ex)
     {
-        app.Logger.LogWarning(ex, "Veritabanı bağlantısı sağlanamadı. Docker PostgreSQL servisinin çalıştığından emin olun.");
+        app.Logger.LogWarning(ex, "Veritabanı bağlantısı/migration sağlanamadı. Docker PostgreSQL servisinin çalıştığından emin olun.");
     }
 }
 
@@ -83,9 +53,65 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference(); // Tarayıcıdan http://localhost:5001/scalar/v1 adresinden test arayüzü sunar
 }
 
+app.MapGet("/health", () => Results.Ok(new { service = "AuthService", status = "UP" }));
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
 app.Run();
+
+static async Task BaselineLegacySchemaIfNeededAsync(AuthDbContext db)
+{
+    var initialMigration = db.Database.GetMigrations().FirstOrDefault();
+    if (string.IsNullOrEmpty(initialMigration))
+    {
+        return;
+    }
+
+    var connection = db.Database.GetDbConnection();
+    await connection.OpenAsync();
+    try
+    {
+        static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = @name);";
+            var param = cmd.CreateParameter();
+            param.ParameterName = "@name";
+            param.Value = tableName;
+            cmd.Parameters.Add(param);
+            var result = await cmd.ExecuteScalarAsync();
+            return result is true;
+        }
+
+        var hasUsersTable = await TableExistsAsync(connection, "Users");
+        var hasHistoryTable = await TableExistsAsync(connection, "__EFMigrationsHistory");
+
+        if (hasUsersTable && !hasHistoryTable)
+        {
+            await using var createHistory = connection.CreateCommand();
+            createHistory.CommandText = """
+                CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+                    "MigrationId" character varying(150) NOT NULL,
+                    "ProductVersion" character varying(32) NOT NULL,
+                    CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
+                );
+                INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES (@migrationId, '10.0.14')
+                ON CONFLICT DO NOTHING;
+                """;
+            var migrationParam = createHistory.CreateParameter();
+            migrationParam.ParameterName = "@migrationId";
+            migrationParam.Value = initialMigration;
+            createHistory.Parameters.Add(migrationParam);
+            await createHistory.ExecuteNonQueryAsync();
+        }
+    }
+    finally
+    {
+        await connection.CloseAsync();
+    }
+}

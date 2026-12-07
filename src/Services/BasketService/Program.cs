@@ -1,8 +1,6 @@
-using System.Text;
 using BasketService.Services;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+using SharedKernel.Authentication;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,41 +18,18 @@ redisOptions.AbortOnConnectFail = false;
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisOptions));
 builder.Services.AddScoped<IBasketService, RedisBasketService>();
 
-// 2. JWT Kimlik Doğrulama (AuthService ile uyumlu)
-var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
-if (string.IsNullOrWhiteSpace(jwtSecretKey))
+// 2. Servisler Arası İletişim (CatalogService — fiyat/ürün doğrulama)
+var catalogServiceUrl = builder.Configuration["Services:CatalogServiceUrl"] ?? "http://localhost:5002";
+builder.Services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
 {
-    throw new InvalidOperationException("Jwt:SecretKey konfigürasyonu eksik.");
-}
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "SmartEcommerce";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "SmartEcommerceClients";
-
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-})
-.AddJwtBearer(options =>
-{
-    options.MapInboundClaims = false;
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidIssuer = jwtIssuer,
-        ValidateAudience = true,
-        ValidAudience = jwtAudience,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey)),
-        ClockSkew = TimeSpan.Zero,
-        RoleClaimType = "role",
-        NameClaimType = "name"
-    };
+    client.BaseAddress = new Uri(catalogServiceUrl);
+    client.Timeout = TimeSpan.FromSeconds(10);
 });
 
-builder.Services.AddAuthorization();
+// 3. JWT Kimlik Doğrulama (SharedKernel)
+builder.Services.AddSmartEcommerceJwtAuth(builder.Configuration);
 
-// 3. Controller & OpenAPI
+// 4. Controller & OpenAPI
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 

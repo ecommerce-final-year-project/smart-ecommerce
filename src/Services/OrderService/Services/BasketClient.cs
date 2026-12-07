@@ -37,20 +37,36 @@ public class BasketClient : IBasketClient
 
     public async Task ClearBasketAsync(string bearerToken, CancellationToken ct = default)
     {
-        try
+        for (var attempt = 1; attempt <= 2; attempt++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Delete, "/api/basket");
-            request.Headers.Authorization = AuthenticationHeaderValue.Parse(bearerToken);
-
-            using var response = await _httpClient.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
+            try
             {
-                _logger.LogWarning("Sipariş sonrası sepet temizlenemedi. Durum kodu: {StatusCode}", response.StatusCode);
+                using var request = new HttpRequestMessage(HttpMethod.Delete, "/api/basket");
+                request.Headers.Authorization = AuthenticationHeaderValue.Parse(bearerToken);
+
+                using var response = await _httpClient.SendAsync(request, ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
+
+                _logger.LogWarning(
+                    "Sipariş sonrası sepet temizlenemedi (Deneme {Attempt}/2). Durum kodu: {StatusCode}",
+                    attempt,
+                    response.StatusCode);
             }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Sipariş sonrası BasketService ile iletişim kurulamadı.");
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Sipariş sonrası BasketService ile iletişim kurulamadı (Deneme {Attempt}/2).",
+                    attempt);
+            }
+
+            if (attempt < 2)
+            {
+                await Task.Delay(250, ct);
+            }
         }
     }
 }

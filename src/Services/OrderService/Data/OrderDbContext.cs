@@ -21,8 +21,10 @@ public class OrderDbContext : DbContext
             entity.HasKey(o => o.Id);
             entity.HasIndex(o => o.OrderNumber).IsUnique();
             entity.HasIndex(o => o.UserId);
+            entity.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
 
             entity.Property(o => o.OrderNumber).IsRequired().HasMaxLength(32);
+            entity.Property(o => o.IdempotencyKey).HasMaxLength(64);
             entity.Property(o => o.CustomerName).IsRequired().HasMaxLength(100);
             entity.Property(o => o.CustomerEmail).IsRequired().HasMaxLength(150);
             entity.Property(o => o.ShippingAddress).IsRequired().HasMaxLength(300);

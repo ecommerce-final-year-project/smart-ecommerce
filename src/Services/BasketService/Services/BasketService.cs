@@ -8,7 +8,7 @@ namespace BasketService.Services;
 public interface IBasketService
 {
     Task<CustomerBasket> GetBasketAsync(string userId);
-    Task<CustomerBasket> AddItemAsync(string userId, AddBasketItemRequest request);
+    Task<CustomerBasket> AddItemAsync(string userId, CatalogProductDto product, int quantity);
     Task<CustomerBasket> UpdateItemQuantityAsync(string userId, UpdateBasketItemQuantityRequest request);
     Task<CustomerBasket> RemoveItemAsync(string userId, string productId);
     Task ClearBasketAsync(string userId);
@@ -38,32 +38,36 @@ public class RedisBasketService : IBasketService
         return basket ?? new CustomerBasket { UserId = userId };
     }
 
-    public async Task<CustomerBasket> AddItemAsync(string userId, AddBasketItemRequest request)
+    public async Task<CustomerBasket> AddItemAsync(string userId, CatalogProductDto product, int quantity)
     {
         var basket = await GetBasketAsync(userId);
-        var normalizedId = request.ProductId.Trim();
+        var normalizedId = product.Id.Trim();
+        var verifiedPrice = (decimal)Math.Round(product.LowestPrice!.Value, 2, MidpointRounding.AwayFromZero);
+        var productName = string.IsNullOrWhiteSpace(product.Name) ? "İsimsiz Ürün" : product.Name.Trim();
+        var clampedQty = Math.Clamp(quantity, 1, 99);
+
         var existing = basket.Items.FirstOrDefault(i => i.ProductId == normalizedId);
 
         if (existing is not null)
         {
-            existing.Quantity = Math.Min(99, existing.Quantity + request.Quantity);
-            existing.ProductName = request.ProductName.Trim();
-            existing.Brand = request.Brand?.Trim();
-            existing.Category = request.Category?.Trim();
-            existing.ImageUrl = request.ImageUrl?.Trim();
-            existing.UnitPrice = request.UnitPrice;
+            existing.Quantity = Math.Min(99, existing.Quantity + clampedQty);
+            existing.ProductName = productName;
+            existing.Brand = product.Brand?.Trim();
+            existing.Category = product.Category?.Trim();
+            existing.ImageUrl = product.ImageUrl?.Trim();
+            existing.UnitPrice = verifiedPrice;
         }
         else
         {
             basket.Items.Add(new BasketItem
             {
                 ProductId = normalizedId,
-                ProductName = request.ProductName.Trim(),
-                Brand = request.Brand?.Trim(),
-                Category = request.Category?.Trim(),
-                ImageUrl = request.ImageUrl?.Trim(),
-                UnitPrice = request.UnitPrice,
-                Quantity = Math.Clamp(request.Quantity, 1, 99)
+                ProductName = productName,
+                Brand = product.Brand?.Trim(),
+                Category = product.Category?.Trim(),
+                ImageUrl = product.ImageUrl?.Trim(),
+                UnitPrice = verifiedPrice,
+                Quantity = clampedQty
             });
         }
 

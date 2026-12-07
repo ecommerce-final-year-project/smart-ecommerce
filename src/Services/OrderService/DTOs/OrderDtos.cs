@@ -13,6 +13,7 @@ public record CreateOrderRequest(
 
     [Required(ErrorMessage = "Telefon numarası zorunludur.")]
     [StringLength(30, ErrorMessage = "Telefon numarası en fazla 30 karakter olabilir.")]
+    [RegularExpression(@"^\+?[0-9\s\-\(\)]{10,20}$", ErrorMessage = "Geçerli bir telefon numarası giriniz (ör. 0555 123 45 67).")]
     string Phone,
 
     [StringLength(300, ErrorMessage = "Sipariş notu en fazla 300 karakter olabilir.")]

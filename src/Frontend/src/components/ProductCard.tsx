@@ -20,6 +20,7 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
   const { addItem } = useBasket();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   const title = product.name?.trim() || "İsimsiz Ürün";
   const brand = product.brand?.trim();
@@ -27,26 +28,34 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
   const epeyScore = formatScore(product.epeyScore);
   const userScore = formatScore(product.userScore);
   const detailUrl = buildProductPath(product.id);
+  const hasValidPrice =
+    typeof product.lowestPrice === "number" &&
+    !Number.isNaN(product.lowestPrice) &&
+    product.lowestPrice > 0;
 
   const handleQuickAdd = async () => {
+    if (!hasValidPrice) {
+      return;
+    }
+
     if (!user) {
       navigate("/login", { state: { from: location.pathname + location.search } });
       return;
     }
 
+    setAddError(null);
     setAdding(true);
     try {
       await addItem({
         productId: product.id,
-        productName: title,
-        brand: product.brand,
-        category: product.category,
-        imageUrl: product.imageUrl,
-        unitPrice: product.lowestPrice ?? 0,
         quantity: 1,
       });
       setAdded(true);
       setTimeout(() => setAdded(false), 1800);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Ürün sepete eklenemedi.";
+      setAddError(msg);
+      setTimeout(() => setAddError(null), 3500);
     } finally {
       setAdding(false);
     }
@@ -85,6 +94,10 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
             <span className="font-semibold text-gray-700">{userScore ?? "—"}</span>
             <span>Kullanıcı Puanı</span>
           </div>
+
+          {addError && (
+            <p className="text-xs font-medium text-red-600">{addError}</p>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-100 pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
@@ -98,14 +111,20 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
             </Link>
             <button
               type="button"
-              disabled={adding}
+              disabled={adding || !hasValidPrice}
               onClick={handleQuickAdd}
-              title="Sepete Ekle"
-              aria-label="Sepete Ekle"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-3.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+              title={hasValidPrice ? "Sepete Ekle" : "Fiyat bilgisi olmadığı için sepete eklenemez"}
+              aria-label={hasValidPrice ? "Sepete Ekle" : "Fiyat bilgisi yok"}
+              className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                !hasValidPrice
+                  ? "bg-gray-200 text-gray-500"
+                  : added
+                    ? "bg-emerald-600 text-white"
+                    : "bg-brand text-white hover:bg-brand-hover"
+              }`}
             >
               {added ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
-              {added ? "Eklendi" : "Sepete Ekle"}
+              {!hasValidPrice ? "Fiyat Yok" : added ? "Eklendi" : "Sepete Ekle"}
             </button>
           </div>
         </div>
@@ -150,32 +169,42 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
         <span>Kullanıcı Puanı</span>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
-        <span className="text-base font-bold tracking-tight text-gray-900">
-          {formatPrice(product.lowestPrice)}
-        </span>
-        <div className="flex items-center gap-1.5">
-          <Link
-            to={detailUrl}
-            className="inline-flex h-8 items-center justify-center rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
-          >
-            İncele
-          </Link>
-          <button
-            type="button"
-            disabled={adding}
-            onClick={handleQuickAdd}
-            title="Sepete Ekle"
-            aria-label="Sepete Ekle"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:opacity-60 ${
-              added
-                ? "bg-emerald-600 text-white"
-                : "bg-brand text-white hover:bg-brand-hover"
-            }`}
-          >
-            {added ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
-          </button>
+      <div className="mt-auto border-t border-gray-100 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-base font-bold tracking-tight text-gray-900">
+            {formatPrice(product.lowestPrice)}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Link
+              to={detailUrl}
+              className="inline-flex h-8 items-center justify-center rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
+            >
+              İncele
+            </Link>
+            <button
+              type="button"
+              disabled={adding || !hasValidPrice}
+              onClick={handleQuickAdd}
+              title={hasValidPrice ? "Sepete Ekle" : "Fiyat bilgisi olmadığı için sepete eklenemez"}
+              aria-label={hasValidPrice ? "Sepete Ekle" : "Fiyat bilgisi yok"}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                !hasValidPrice
+                  ? "bg-gray-200 text-gray-400"
+                  : added
+                    ? "bg-emerald-600 text-white"
+                    : "bg-brand text-white hover:bg-brand-hover"
+              }`}
+            >
+              {added ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
+            </button>
+          </div>
         </div>
+
+        {addError && (
+          <p className="mt-2 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-medium text-red-600">
+            {addError}
+          </p>
+        )}
       </div>
     </article>
   );

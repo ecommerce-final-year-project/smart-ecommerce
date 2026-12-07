@@ -90,10 +90,13 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      catalog-service:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
       Jwt__SecretKey: ${JWT_SECRET_KEY:-SmartEcommerceDevSecretKeyMustBe32Chars!}
+      Services__CatalogServiceUrl: http://catalog-service:8080
 
   order-service:
     build:
