@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/Services/">
     <Project Path="src/Services/AuthService/AuthService.csproj" />
+    <Project Path="src/Services/BasketService/BasketService.csproj" />
     <Project Path="src/Services/CatalogService/CatalogService.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">

@@ -79,6 +79,22 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__MongoDB: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
 
+  basket-service:
+    build:
+      context: ..
+      dockerfile: src/Services/BasketService/Dockerfile
+    container_name: ecom-basket-service
+    restart: unless-stopped
+    ports:
+      - "5003:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
+      Jwt__SecretKey: ${JWT_SECRET_KEY:-SmartEcommerceDevSecretKeyMustBe32Chars!}
+
   api-gateway:
     build:
       context: ..
@@ -90,10 +106,12 @@ services:
     depends_on:
       - auth-service
       - catalog-service
+      - basket-service
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ReverseProxy__Clusters__auth-cluster__Destinations__auth-service__Address: http://auth-service:8080
       ReverseProxy__Clusters__catalog-cluster__Destinations__catalog-service__Address: http://catalog-service:8080
+      ReverseProxy__Clusters__basket-cluster__Destinations__basket-service__Address: http://basket-service:8080
 
   frontend:
     build:

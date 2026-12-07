@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Search, ShoppingCart, Star } from "lucide-react";
 import { catalogApi } from "../api/catalogApi";
+import { useAuth } from "../context/AuthContext";
+import { useBasket } from "../context/BasketContext";
 import { getCategoryLabel } from "../data/categoryGroups";
 import { ProductImage } from "../components/ProductImage";
 import type { ProductDetail } from "../types/catalog";
@@ -10,12 +12,17 @@ import { formatPrice, formatScore } from "../utils/format";
 export function ProductDetailPage() {
   const params = useParams();
   const productId = params["*"] ?? "";
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { addItem, isMutating } = useBasket();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [specFilter, setSpecFilter] = useState("");
-  const [cartToast, setCartToast] = useState(false);
+  const [addedFeedback, setAddedFeedback] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!productId) {
@@ -167,21 +174,51 @@ export function ProductDetailPage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                setCartToast(true);
-                setTimeout(() => setCartToast(false), 3500);
+              disabled={isMutating}
+              onClick={async () => {
+                if (!user) {
+                  navigate("/login", { state: { from: location.pathname } });
+                  return;
+                }
+                setCartError(null);
+                try {
+                  await addItem({
+                    productId: product.id,
+                    productName: title,
+                    brand: product.brand,
+                    category: product.category,
+                    imageUrl: product.imageUrl,
+                    unitPrice: product.lowestPrice ?? 0,
+                    quantity: 1,
+                  });
+                  setAddedFeedback(true);
+                  setTimeout(() => setAddedFeedback(false), 4000);
+                } catch (err) {
+                  setCartError(err instanceof Error ? err.message : "Ürün sepete eklenemedi.");
+                }
               }}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-white transition hover:bg-brand-hover"
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
             >
               <ShoppingCart className="h-4 w-4" />
-              Sepete Ekle
+              {isMutating ? "Ekleniyor..." : "Sepete Ekle"}
             </button>
           </div>
 
-          {cartToast && (
-            <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-brand/30 bg-brand-soft px-4 py-2.5 text-xs font-medium text-brand-dark">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-brand" />
-              Sepet servisi (Redis / BasketService) bir sonraki adımda entegre edilecektir.
+          {addedFeedback && (
+            <div className="mt-4 inline-flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                Ürün sepete eklendi.
+              </span>
+              <Link to="/cart" className="font-bold text-brand hover:underline">
+                Sepete Git →
+              </Link>
+            </div>
+          )}
+
+          {cartError && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+              {cartError}
             </div>
           )}
         </div>

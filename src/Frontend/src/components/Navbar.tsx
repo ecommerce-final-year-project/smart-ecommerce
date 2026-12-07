@@ -4,19 +4,20 @@ import { ChevronDown, LogOut, Menu, Search, ShoppingCart, User, X } from "lucide
 import { catalogApi } from "../api/catalogApi";
 import { CATEGORY_GROUPS, getCategoryLabel } from "../data/categoryGroups";
 import { useAuth } from "../context/AuthContext";
+import { useBasket } from "../context/BasketContext";
 import type { CategoryCount } from "../types/catalog";
 
 export function Navbar() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, logout } = useAuth();
+  const { totalItems } = useBasket();
 
   const [searchTerm, setSearchTerm] = useState(searchParams.get("search") ?? "");
   const [categories, setCategories] = useState<CategoryCount[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [cartNotice, setCartNotice] = useState(false);
 
   const headerRef = useRef<HTMLElement>(null);
   const openTimerRef = useRef<number | null>(null);
@@ -73,7 +74,7 @@ export function Navbar() {
 
   const scheduleOpenGroup = (groupId: string) => {
     clearHoverTimers();
-    if (accountOpen || cartNotice) {
+    if (accountOpen) {
       return;
     }
     const delay = activeGroupId ? 120 : 220;
@@ -159,7 +160,6 @@ export function Navbar() {
               onClick={() => {
                 setAccountOpen((prev) => !prev);
                 setActiveGroupId(null);
-                setCartNotice(false);
               }}
               className="flex h-11 items-center gap-2 rounded-xl border border-gray-300 bg-white px-3 text-left transition hover:border-gray-400 hover:bg-gray-50"
             >
@@ -225,35 +225,23 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Cart Button */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setCartNotice((prev) => !prev);
-                setActiveGroupId(null);
-                setAccountOpen(false);
-              }}
-              className="flex h-11 items-center gap-2 rounded-xl bg-gray-600 px-3.5 text-sm font-semibold text-white transition hover:bg-gray-700"
-            >
-              <div className="relative">
-                <ShoppingCart className="h-4 w-4" />
-                <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                  0
-                </span>
-              </div>
-              <span className="hidden sm:inline">Sepetim</span>
-            </button>
-
-            {cartNotice && (
-              <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-600 shadow-lg">
-                <p className="font-semibold text-gray-900">Sepet Servisi Hazırlanıyor</p>
-                <p className="mt-1">
-                  Redis tabanlı dinamik sepet (BasketService) bir sonraki aşamada bağlanacak.
-                </p>
-              </div>
-            )}
-          </div>
+          {/* Cart Link */}
+          <Link
+            to="/cart"
+            onClick={() => {
+              setAccountOpen(false);
+              setActiveGroupId(null);
+            }}
+            className="flex h-11 items-center gap-2 rounded-xl bg-gray-600 px-3.5 text-sm font-semibold text-white transition hover:bg-gray-700"
+          >
+            <div className="relative">
+              <ShoppingCart className="h-4 w-4" />
+              <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                {totalItems}
+              </span>
+            </div>
+            <span className="hidden sm:inline">Sepetim</span>
+          </Link>
         </div>
       </div>
 
@@ -304,7 +292,6 @@ export function Navbar() {
                     onClick={() => {
                       clearHoverTimers();
                       setAccountOpen(false);
-                      setCartNotice(false);
                       setActiveGroupId((prev) => (prev === group.id ? null : group.id));
                     }}
                     className={`w-full whitespace-pre-line py-2.5 px-2 text-center text-[12.5px] font-semibold leading-tight transition ${

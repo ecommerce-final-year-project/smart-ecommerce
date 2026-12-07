@@ -1,6 +1,9 @@
-import { Link } from "react-router-dom";
-import { Star } from "lucide-react";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Check, ShoppingCart, Star } from "lucide-react";
 import type { ProductListItem } from "../types/catalog";
+import { useAuth } from "../context/AuthContext";
+import { useBasket } from "../context/BasketContext";
 import { getCategoryLabel } from "../data/categoryGroups";
 import { buildProductPath, formatPrice, formatScore } from "../utils/format";
 import { ProductImage } from "./ProductImage";
@@ -11,12 +14,43 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { addItem } = useBasket();
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+
   const title = product.name?.trim() || "İsimsiz Ürün";
   const brand = product.brand?.trim();
   const categoryLabel = getCategoryLabel(product.category);
   const epeyScore = formatScore(product.epeyScore);
   const userScore = formatScore(product.userScore);
   const detailUrl = buildProductPath(product.id);
+
+  const handleQuickAdd = async () => {
+    if (!user) {
+      navigate("/login", { state: { from: location.pathname + location.search } });
+      return;
+    }
+
+    setAdding(true);
+    try {
+      await addItem({
+        productId: product.id,
+        productName: title,
+        brand: product.brand,
+        category: product.category,
+        imageUrl: product.imageUrl,
+        unitPrice: product.lowestPrice ?? 0,
+        quantity: 1,
+      });
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1800);
+    } finally {
+      setAdding(false);
+    }
+  };
 
   if (viewMode === "list") {
     return (
@@ -55,12 +89,25 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
 
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-100 pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
           <span className="text-lg font-bold text-gray-900">{formatPrice(product.lowestPrice)}</span>
-          <Link
-            to={detailUrl}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-hover"
-          >
-            Ürünü İncele
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to={detailUrl}
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 transition hover:border-brand hover:text-brand"
+            >
+              İncele
+            </Link>
+            <button
+              type="button"
+              disabled={adding}
+              onClick={handleQuickAdd}
+              title="Sepete Ekle"
+              aria-label="Sepete Ekle"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-3.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+            >
+              {added ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
+              {added ? "Eklendi" : "Sepete Ekle"}
+            </button>
+          </div>
         </div>
       </article>
     );
@@ -107,12 +154,28 @@ export function ProductCard({ product, viewMode = "grid" }: ProductCardProps) {
         <span className="text-base font-bold tracking-tight text-gray-900">
           {formatPrice(product.lowestPrice)}
         </span>
-        <Link
-          to={detailUrl}
-          className="inline-flex h-8 items-center justify-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
-        >
-          İncele
-        </Link>
+        <div className="flex items-center gap-1.5">
+          <Link
+            to={detailUrl}
+            className="inline-flex h-8 items-center justify-center rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
+          >
+            İncele
+          </Link>
+          <button
+            type="button"
+            disabled={adding}
+            onClick={handleQuickAdd}
+            title="Sepete Ekle"
+            aria-label="Sepete Ekle"
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:opacity-60 ${
+              added
+                ? "bg-emerald-600 text-white"
+                : "bg-brand text-white hover:bg-brand-hover"
+            }`}
+          >
+            {added ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
+          </button>
+        </div>
       </div>
     </article>
   );
