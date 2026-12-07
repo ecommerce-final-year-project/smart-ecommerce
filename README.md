@@ -13,6 +13,7 @@ Konya Teknik Üniversitesi Bilgisayar Mühendisliği Bölümü Bitirme Projesi.
 | **Auth Service** | ASP.NET Core Web API (JWT) | `5001` | Kullanıcı kaydı, girişi ve JWT token yönetimi |
 | **Catalog Service** | ASP.NET Core Web API (MongoDB) | `5002` | Ürün listeleme, arama, filtreleme ve ürün detayı |
 | **Basket Service** | ASP.NET Core Web API (Redis) | `5003` | Kullanıcı bazlı dinamik sepet yönetimi |
+| **Order Service** | ASP.NET Core Web API (EF Core) | `5004` | Sipariş oluşturma, geçmiş ve iptal işlemleri |
 | **PostgreSQL** | Docker (postgres:16) | `5432` | İlişkisel veriler (Kullanıcılar, Siparişler) |
 | **MongoDB** | Docker (mongo:7) | `27017` | Esnek ürün kataloğu (Scraper ile çekilen ürünler) |
 | **Redis** | Docker (redis:7) | `6379` | Sepet yönetimi ve önbellekleme |
@@ -22,7 +23,7 @@ Konya Teknik Üniversitesi Bilgisayar Mühendisliği Bölümü Bitirme Projesi.
 ## Hızlı Başlangıç
 
 ### Tek Komutla Tüm Sistemi Çalıştırma (Docker Compose)
-Tüm veritabanları, backend mikroservisleri (`AuthService`, `CatalogService`, `BasketService`, `ApiGateway`) ve `Frontend` arayüzünü tek seferde derleyip başlatmak için (`infra/.env` dosyanızın hazır olduğundan emin olun):
+Tüm veritabanları, backend mikroservisleri (`AuthService`, `CatalogService`, `BasketService`, `OrderService`, `ApiGateway`) ve `Frontend` arayüzünü tek seferde derleyip başlatmak için (`infra/.env` dosyanızın hazır olduğundan emin olun):
 ```bash
 cd infra
 docker compose up -d --build
@@ -70,7 +71,17 @@ dotnet run
 ```
 * Tarayıcıdan test arayüzü: [http://localhost:5003/scalar/v1](http://localhost:5003/scalar/v1)
 
-### 5. API Gateway'i Çalıştırma
+### 5. OrderService Gizli Ayarlarını Yapılandırma (`dotnet user-secrets`) ve Çalıştırma
+`OrderService`, PostgreSQL bağlantı dizesini ve `AuthService` ile aynı `Jwt:SecretKey` değerini `dotnet user-secrets` üzerinden okur. Yeni bir terminalde:
+```bash
+cd src/Services/OrderService
+dotnet user-secrets set "ConnectionStrings:PostgreSQL" "Host=localhost;Port=5432;Database=smart_ecom_orders;Username=ecom;Password=change_me"
+dotnet user-secrets set "Jwt:SecretKey" "<AUTHSERVICE_ILE_AYNI_JWT_SECRET_KEY>"
+dotnet run
+```
+* Tarayıcıdan test arayüzü: [http://localhost:5004/scalar/v1](http://localhost:5004/scalar/v1)
+
+### 6. API Gateway'i Çalıştırma
 Yeni bir terminalde:
 ```bash
 cd src/Gateways/ApiGateway
@@ -78,7 +89,7 @@ dotnet run
 ```
 * Gateway Sağlık Kontrolü: [http://localhost:5000/](http://localhost:5000/)
 
-### 6. Frontend'i Çalıştırma
+### 7. Frontend'i Çalıştırma
 Yeni bir terminalde:
 ```bash
 cd src/Frontend
@@ -91,7 +102,7 @@ npm run dev
 
 ## API Testleri (Gateway Üzerinden)
 
-API Gateway (`http://localhost:5000`), gelen `/api/auth/*` isteklerini `AuthService`'e (`http://localhost:5001`), `/api/products/*` isteklerini `CatalogService`'e (`http://localhost:5002`), `/api/basket/*` isteklerini ise `BasketService`'e (`http://localhost:5003`) yönlendirir.
+API Gateway (`http://localhost:5000`), gelen `/api/auth/*` isteklerini `AuthService`'e (`http://localhost:5001`), `/api/products/*` isteklerini `CatalogService`'e (`http://localhost:5002`), `/api/basket/*` isteklerini `BasketService`'e (`http://localhost:5003`), `/api/orders/*` isteklerini ise `OrderService`'e (`http://localhost:5004`) yönlendirir.
 
 ### 1. Kayıt Olma (Register)
 ```bash

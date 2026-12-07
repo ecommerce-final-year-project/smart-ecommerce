@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2, LogIn, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, LogIn, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { orderApi } from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
 import { useBasket } from "../context/BasketContext";
 import { getCategoryLabel } from "../data/categoryGroups";
@@ -8,6 +9,7 @@ import { ProductImage } from "../components/ProductImage";
 import { buildProductPath, formatPrice } from "../utils/format";
 
 export function CartPage() {
+  const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
   const {
     items,
@@ -18,10 +20,15 @@ export function CartPage() {
     updateQuantity,
     removeItem,
     clearBasket,
+    refreshBasket,
   } = useBasket();
 
   const [error, setError] = useState<string | null>(null);
-  const [checkoutNotice, setCheckoutNotice] = useState(false);
+  const [city, setCity] = useState("");
+  const [phone, setPhone] = useState("");
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [note, setNote] = useState("");
+  const [submittingOrder, setSubmittingOrder] = useState(false);
 
   if (authLoading || (user && isLoading && items.length === 0)) {
     return (
@@ -230,7 +237,7 @@ export function CartPage() {
           })}
         </div>
 
-        {/* Sticky Order Summary */}
+        {/* Sticky Order Summary & Checkout Form */}
         <aside className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs lg:sticky lg:top-32">
           <h2 className="text-base font-bold text-gray-900">Sipariş Özeti</h2>
 
@@ -254,22 +261,80 @@ export function CartPage() {
             <span className="text-xl font-extrabold text-gray-900">{formatPrice(totalPrice)}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCheckoutNotice(true)}
-            className="mt-5 h-11 w-full rounded-xl bg-brand text-sm font-semibold text-white transition hover:bg-brand-hover"
+          <form
+            className="mt-5 space-y-3 border-t border-gray-100 pt-4"
+            onSubmit={async (e: FormEvent) => {
+              e.preventDefault();
+              setError(null);
+              setSubmittingOrder(true);
+              try {
+                const order = await orderApi.createOrder({
+                  city,
+                  phone,
+                  shippingAddress,
+                  note: note.trim() ? note : undefined,
+                });
+                await refreshBasket();
+                navigate("/orders", { state: { createdOrderNumber: order.orderNumber } });
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Sipariş oluşturulamadı.");
+              } finally {
+                setSubmittingOrder(false);
+              }
+            }}
           >
-            Siparişi Tamamla
-          </button>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Teslimat Bilgileri
+            </h3>
 
-          {checkoutNotice && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-brand/30 bg-brand-soft p-3 text-xs text-brand-dark">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-              <span>
-                Sipariş oluşturma akışı bir sonraki aşamada (PostgreSQL / OrderService) bağlanacaktır.
-              </span>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="Şehir (ör. Konya)"
+                className="h-9 w-full rounded-xl border border-gray-200 px-3 text-xs text-gray-900 outline-none focus:border-brand"
+              />
+              <input
+                type="tel"
+                required
+                maxLength={30}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Telefon (05xx...)"
+                className="h-9 w-full rounded-xl border border-gray-200 px-3 text-xs text-gray-900 outline-none focus:border-brand"
+              />
             </div>
-          )}
+
+            <textarea
+              required
+              rows={2}
+              maxLength={300}
+              value={shippingAddress}
+              onChange={(e) => setShippingAddress(e.target.value)}
+              placeholder="Açık teslimat adresi..."
+              className="w-full rounded-xl border border-gray-200 p-2.5 text-xs text-gray-900 outline-none focus:border-brand"
+            />
+
+            <input
+              type="text"
+              maxLength={300}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Sipariş notu (opsiyonel)"
+              className="h-9 w-full rounded-xl border border-gray-200 px-3 text-xs text-gray-900 outline-none focus:border-brand"
+            />
+
+            <button
+              type="submit"
+              disabled={submittingOrder || isMutating}
+              className="h-11 w-full rounded-xl bg-brand text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+            >
+              {submittingOrder ? "Sipariş Oluşturuluyor..." : "Siparişi Tamamla"}
+            </button>
+          </form>
         </aside>
       </div>
     </div>

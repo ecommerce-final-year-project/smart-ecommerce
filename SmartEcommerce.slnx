@@ -7,6 +7,7 @@
     <Project Path="src/Services/AuthService/AuthService.csproj" />
     <Project Path="src/Services/BasketService/BasketService.csproj" />
     <Project Path="src/Services/CatalogService/CatalogService.csproj" />
+    <Project Path="src/Services/OrderService/OrderService.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/SharedKernel/SharedKernel.csproj" />

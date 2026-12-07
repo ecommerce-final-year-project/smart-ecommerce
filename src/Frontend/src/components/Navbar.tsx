@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, LogOut, Menu, Search, ShoppingCart, User, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Package, Search, ShoppingCart, User, X } from "lucide-react";
 import { catalogApi } from "../api/catalogApi";
 import { CATEGORY_GROUPS, getCategoryLabel } from "../data/categoryGroups";
 import { useAuth } from "../context/AuthContext";
@@ -190,6 +190,14 @@ export function Navbar() {
                     >
                       <User className="h-3.5 w-3.5" />
                       Profilim
+                    </Link>
+                    <Link
+                      to="/orders"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-gray-700 hover:bg-brand-soft hover:text-brand-dark"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      Siparişlerim
                     </Link>
                     <button
                       type="button"

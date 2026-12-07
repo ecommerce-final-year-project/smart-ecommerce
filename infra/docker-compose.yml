@@ -95,6 +95,25 @@ services:
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
       Jwt__SecretKey: ${JWT_SECRET_KEY:-SmartEcommerceDevSecretKeyMustBe32Chars!}
 
+  order-service:
+    build:
+      context: ..
+      dockerfile: src/Services/OrderService/Dockerfile
+    container_name: ecom-order-service
+    restart: unless-stopped
+    ports:
+      - "5004:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      basket-service:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__PostgreSQL: Host=postgres;Port=5432;Database=smart_ecom_orders;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__SecretKey: ${JWT_SECRET_KEY:-SmartEcommerceDevSecretKeyMustBe32Chars!}
+      Services__BasketServiceUrl: http://basket-service:8080
+
   api-gateway:
     build:
       context: ..
@@ -107,11 +126,13 @@ services:
       - auth-service
       - catalog-service
       - basket-service
+      - order-service
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ReverseProxy__Clusters__auth-cluster__Destinations__auth-service__Address: http://auth-service:8080
       ReverseProxy__Clusters__catalog-cluster__Destinations__catalog-service__Address: http://catalog-service:8080
       ReverseProxy__Clusters__basket-cluster__Destinations__basket-service__Address: http://basket-service:8080
+      ReverseProxy__Clusters__order-cluster__Destinations__order-service__Address: http://order-service:8080
 
   frontend:
     build:

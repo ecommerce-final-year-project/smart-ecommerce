@@ -1,5 +1,5 @@
-import { Navigate } from "react-router-dom";
-import { LogOut, Mail, Shield, User } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
+import { LogOut, Mail, Package, Shield, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export function ProfilePage() {
@@ -31,14 +31,23 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={logout}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Çıkış Yap
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/orders"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:border-brand hover:text-brand"
+            >
+              <Package className="h-3.5 w-3.5" />
+              Siparişlerim
+            </Link>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Çıkış Yap
+            </button>
+          </div>
         </div>
 
         <dl className="mt-5 space-y-3 text-sm">
